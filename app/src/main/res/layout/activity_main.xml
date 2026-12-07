@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minLines="2"
+            android:text="Выключено"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/toggle"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="12dp"
+            android:text="Включить"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/latency"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Задержка: —"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/latencyHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minLines="2"
+            android:text="появится после включения"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Уровень"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="14sp" />
+
+            <ProgressBar
+                android:id="@+id/level"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:max="100" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/limiter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Сработала защита от громкого звука — усиление можно убавить"
+            android:textColor="@color/warning"
+            android:textSize="13sp"
+            android:visibility="invisible" />
+
+        <TextView
+            style="@style/SectionLabel"
+            android:text="Источник звука" />
+
+        <Spinner
+            android:id="@+id/source"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+
+        <LinearLayout style="@style/SliderHeader">
+
+            <TextView
+                style="@style/SliderTitle"
+                android:text="Усиление" />
+
+            <TextView
+                android:id="@+id/gainValue"
+                style="@style/SliderValue" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/gain"
+            style="@style/Slider" />
+
+        <LinearLayout style="@style/SliderHeader">
+
+            <TextView
+                style="@style/SliderTitle"
+                android:text="Баланс лево / право" />
+
+            <TextView
+                android:id="@+id/balanceValue"
+                style="@style/SliderValue" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/balance"
+            style="@style/Slider" />
+
+        <LinearLayout style="@style/SliderHeader">
+
+            <TextView
+                style="@style/SliderTitle"
+                android:text="Чёткость речи" />
+
+            <TextView
+                android:id="@+id/clarityValue"
+                style="@style/SliderValue" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/clarity"
+            style="@style/Slider" />
+
+        <Switch
+            android:id="@+id/rumble"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:minHeight="48dp"
+            android:text="Срезать низкий гул (ветер, транспорт)"
+            android:textSize="16sp" />
+
+        <Switch
+            android:id="@+id/suppress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="Шумоподавление телефона (может добавить задержку)"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Начинайте с малого усиления и прибавляйте постепенно: слишком громкий звук вредит слуху. Громкость наушников регулируется кнопками телефона как обычно.\n\nМеньше всего задержка с проводными наушниками. По Bluetooth звук отстаёт заметно — это ограничение самой беспроводной связи."
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>
