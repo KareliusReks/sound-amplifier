@@ -65,11 +65,21 @@ class AudioEngine(
             AmpState.limiting = false
 
             val input = Devices.resolveInput(am, AmpState.inputId, AmpState.inputType)
-            val bt = input != null && Devices.isBluetooth(input.type)
+            val inputBt = input != null && Devices.isBluetooth(input.type)
+            // «Быстрый Bluetooth»: микрофон телефона, а вывод — через канал звонка гарнитуры.
+            // По LE Audio он не нужен: там задержка и так маленькая.
+            val callOut = !inputBt && AmpState.callChannel &&
+                !Devices.hasLeAudio(am) && Devices.hasCallChannel(am)
+            val bt = inputBt || callOut
             if (bt) {
-                AmpState.status = "Подключаю микрофон гарнитуры…"
-                if (!enableBluetoothMic(input!!.type)) {
-                    if (!stopRequested) error = "Не удалось включить микрофон Bluetooth-гарнитуры"
+                AmpState.status =
+                    if (inputBt) "Подключаю микрофон гарнитуры…" else "Переключаю наушники в режим звонка…"
+                val want = if (inputBt) input!!.type else AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                if (!enableBluetoothMic(want)) {
+                    if (!stopRequested) {
+                        error = if (inputBt) "Не удалось включить микрофон Bluetooth-гарнитуры"
+                        else "Не удалось переключить наушники в режим звонка"
+                    }
                     return
                 }
             }
@@ -87,7 +97,7 @@ class AudioEngine(
                 error = "Микрофон не поддерживает частоту $sr Гц"
                 return
             }
-            val source = if (bt) MediaRecorder.AudioSource.MIC
+            val source = if (inputBt) MediaRecorder.AudioSource.MIC
             else MediaRecorder.AudioSource.VOICE_RECOGNITION
             val r = AudioRecord.Builder()
                 .setAudioSource(source)

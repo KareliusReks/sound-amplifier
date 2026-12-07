@@ -2,9 +2,12 @@ package com.kareliusreks.soundamp
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -30,12 +33,15 @@ class MainActivity : Activity() {
     private var choices: List<InputChoice> = emptyList()
 
     private lateinit var toggle: Button
+    private lateinit var pause: Button
     private lateinit var status: TextView
     private lateinit var latency: TextView
     private lateinit var latencyHint: TextView
     private lateinit var level: ProgressBar
     private lateinit var limiter: TextView
     private lateinit var source: Spinner
+    private lateinit var sourceHint: TextView
+    private lateinit var linkInfo: TextView
     private lateinit var gainValue: TextView
     private lateinit var balanceValue: TextView
     private lateinit var clarityValue: TextView
@@ -57,20 +63,30 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         volumeControlStream = AudioManager.STREAM_MUSIC
-        if (!AmpState.running) AmpState.load(this)
+        if (!AmpState.serviceActive) AmpState.load(this)
 
         toggle = findViewById(R.id.toggle)
+        pause = findViewById(R.id.pause)
         status = findViewById(R.id.status)
         latency = findViewById(R.id.latency)
         latencyHint = findViewById(R.id.latencyHint)
         level = findViewById(R.id.level)
         limiter = findViewById(R.id.limiter)
         source = findViewById(R.id.source)
+        sourceHint = findViewById(R.id.sourceHint)
+        linkInfo = findViewById(R.id.linkInfo)
         gainValue = findViewById(R.id.gainValue)
         balanceValue = findViewById(R.id.balanceValue)
         clarityValue = findViewById(R.id.clarityValue)
 
-        toggle.setOnClickListener { if (AmpState.running) stopAmp() else startAmp() }
+        // Главная кнопка: Включить → Выключить, а на паузе — Продолжить.
+        toggle.setOnClickListener {
+            if (AmpState.serviceActive && !AmpState.paused) stopAmp() else startAmp()
+        }
+        // Вторая кнопка: Пауза, а на паузе — Выключить.
+        pause.setOnClickListener {
+            if (AmpState.paused) stopAmp() else sendToService(AmpService.ACTION_PAUSE)
+        }
 
         val gain = findViewById<SeekBar>(R.id.gain)
         gain.max = AmpState.MAX_GAIN_DB
@@ -98,20 +114,10 @@ class MainActivity : Activity() {
             renderLabels()
         })
 
-        val rumble = findViewById<Switch>(R.id.rumble)
-        rumble.isChecked = AmpState.cutRumble
-        rumble.setOnCheckedChangeListener { _, on ->
-            AmpState.cutRumble = on
-            AmpState.save(this)
-        }
-
-        val suppress = findViewById<Switch>(R.id.suppress)
-        suppress.isChecked = AmpState.noiseSuppress
-        suppress.setOnCheckedChangeListener { _, on ->
-            AmpState.noiseSuppress = on
-            AmpState.save(this)
-            restartIfRunning()
-        }
+        bindSwitch(R.id.autoGain, AmpState.autoGain, restart = false) { AmpState.autoGain = it }
+        bindSwitch(R.id.rumble, AmpState.cutRumble, restart = false) { AmpState.cutRumble = it }
+        bindSwitch(R.id.suppress, AmpState.noiseSuppress, restart = true) { AmpState.noiseSuppress = it }
+        bindSwitch(R.id.callChannel, AmpState.callChannel, restart = true) { AmpState.callChannel = it }
 
         source.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -120,13 +126,36 @@ class MainActivity : Activity() {
                 AmpState.inputId = c.id
                 AmpState.inputType = c.type
                 AmpState.save(this@MainActivity)
+                renderSourceHint()
                 restartIfRunning()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        val addTile = findViewById<Button>(R.id.addTile)
+        val tileHint = findViewById<TextView>(R.id.tileHint)
+        if (Build.VERSION.SDK_INT >= 33) {
+            addTile.setOnClickListener { requestTile() }
+        } else {
+            addTile.visibility = View.GONE
+            tileHint.text = "Значок для шторки: откройте шторку, нажмите «Изменить» и перетащите «Усилитель звука» к остальным значкам."
+        }
+
         renderLabels()
+        if (savedInstanceState == null) handleAutostart(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAutostart(intent)
+    }
+
+    private fun handleAutostart(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_AUTOSTART, false) == true) {
+            intent.removeExtra(EXTRA_AUTOSTART)
+            if (!AmpState.serviceActive) ui.post { startAmp() }
+        }
     }
 
     override fun onResume() {
@@ -151,15 +180,15 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
             missing.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (Build.VERSION.SDK_INT >= 31 && Devices.isBluetooth(AmpState.inputType) &&
-            !granted(Manifest.permission.BLUETOOTH_CONNECT)
-        ) {
-            missing.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
+        if (needsBluetoothPermission()) missing.add(Manifest.permission.BLUETOOTH_CONNECT)
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
             return
         }
+        launchService()
+    }
+
+    private fun launchService() {
         if (Devices.headphones(am).isEmpty()) {
             Toast.makeText(
                 this,
@@ -171,37 +200,77 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this, AmpService::class.java).setAction(AmpService.ACTION_START))
     }
 
-    private fun stopAmp() {
-        startService(Intent(this, AmpService::class.java).setAction(AmpService.ACTION_STOP))
+    /** Разрешение «Устройства поблизости» нужно только для микрофона гарнитуры и канала звонка. */
+    private fun needsBluetoothPermission(): Boolean =
+        Build.VERSION.SDK_INT >= 31 &&
+            (Devices.isBluetooth(AmpState.inputType) || AmpState.callChannel) &&
+            !granted(Manifest.permission.BLUETOOTH_CONNECT)
+
+    private fun stopAmp() = sendToService(AmpService.ACTION_STOP)
+
+    private fun sendToService(action: String) {
+        try {
+            startService(Intent(this, AmpService::class.java).setAction(action))
+        } catch (_: Exception) {
+        }
     }
 
     private fun restartIfRunning() {
-        if (AmpState.running) startAmp()
+        if (AmpState.serviceActive && !AmpState.paused) startAmp()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_PERMISSIONS) return
-        if (granted(Manifest.permission.RECORD_AUDIO)) {
-            // Уведомления и Bluetooth не обязательны: без них просто не будет шторки или микрофона гарнитуры.
-            val needBt = Build.VERSION.SDK_INT >= 31 && Devices.isBluetooth(AmpState.inputType) &&
-                !granted(Manifest.permission.BLUETOOTH_CONNECT)
-            if (needBt) {
-                Toast.makeText(this, "Без разрешения «Устройства поблизости» микрофон гарнитуры недоступен", Toast.LENGTH_LONG).show()
-            } else if (Devices.headphones(am).isNotEmpty()) {
-                startForegroundService(Intent(this, AmpService::class.java).setAction(AmpService.ACTION_START))
-            } else {
-                Toast.makeText(this, "Сначала подключите наушники", Toast.LENGTH_LONG).show()
-            }
-        } else {
+        if (!granted(Manifest.permission.RECORD_AUDIO)) {
             Toast.makeText(this, "Без доступа к микрофону усиление не работает", Toast.LENGTH_LONG).show()
+            return
         }
+        // Уведомления не обязательны. Без Bluetooth-разрешения не работают только микрофон гарнитуры и канал звонка.
+        if (needsBluetoothPermission()) {
+            Toast.makeText(
+                this,
+                "Без разрешения «Устройства поблизости» недоступны микрофон гарнитуры и быстрый Bluetooth",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        launchService()
     }
 
     private fun granted(permission: String) =
         checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
+    private fun requestTile() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val sbm = getSystemService(StatusBarManager::class.java) ?: return
+        sbm.requestAddTileService(
+            ComponentName(this, AmpTileService::class.java),
+            "Усилитель звука",
+            Icon.createWithResource(this, R.drawable.ic_stat_hearing),
+            mainExecutor
+        ) { result ->
+            val text = when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "Значок добавлен в шторку"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "Значок уже есть в шторке"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "Значок не добавлен"
+                else -> "Не получилось. Добавьте вручную: шторка → «Изменить» → «Усилитель звука»"
+            }
+            Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        }
+    }
+
     // ---------- отображение ----------
+
+    private fun bindSwitch(id: Int, initial: Boolean, restart: Boolean, set: (Boolean) -> Unit) {
+        val sw = findViewById<Switch>(id)
+        sw.isChecked = initial
+        sw.setOnCheckedChangeListener { _, on ->
+            set(on)
+            AmpState.save(this)
+            if (restart) restartIfRunning()
+        }
+    }
 
     private fun refreshInputs() {
         choices = Devices.inputs(am)
@@ -215,6 +284,34 @@ class MainActivity : Activity() {
         AmpState.inputId = choices[index].id
         AmpState.inputType = choices[index].type
         source.setSelection(index)
+        renderSourceHint()
+        renderLink()
+    }
+
+    private fun renderSourceHint() {
+        if (Devices.isBluetooth(AmpState.inputType)) {
+            sourceHint.visibility = View.VISIBLE
+            sourceHint.text = "Микрофоны наушников в режиме гарнитуры настроены на голос владельца и глушат всё вокруг — " +
+                "это делает прошивка наушников, приложение повлиять не может. Чтобы слышать окружение, выключите " +
+                "шумоподавление в приложении наушников и включите ниже «Подтягивать тихие звуки»."
+        } else {
+            sourceHint.visibility = View.GONE
+        }
+    }
+
+    /** Как сейчас подключены наушники: от этого зависит задержка. */
+    private fun renderLink() {
+        val outs = Devices.headphones(am)
+        linkInfo.text = when {
+            outs.isEmpty() -> "Наушники не подключены"
+            outs.any { !Devices.isWirelessOutput(it.type) } ->
+                "Наушники подключены проводом — задержка минимальная"
+            Devices.hasLeAudio(am) ->
+                "Наушники подключены по Bluetooth LE Audio — задержка небольшая"
+            else ->
+                "Наушники подключены по обычному Bluetooth (не LE Audio) — задержка большая. " +
+                    "Помогает «Быстрый Bluetooth» ниже или переходник USB-C → 3,5 мм"
+        }
     }
 
     private fun renderLabels() {
@@ -230,8 +327,16 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        val active = AmpState.serviceActive
+        val paused = active && AmpState.paused
         val running = AmpState.running
-        toggle.text = if (running) "Выключить" else "Включить"
+        toggle.text = when {
+            paused -> "Продолжить"
+            active -> "Выключить"
+            else -> "Включить"
+        }
+        pause.visibility = if (active) View.VISIBLE else View.GONE
+        pause.text = if (paused) "Выключить совсем" else "Пауза"
         status.text = AmpState.status
         val ms = AmpState.latencyMs
         if (running && ms >= 0) {
@@ -240,11 +345,11 @@ class MainActivity : Activity() {
                 !AmpState.latencyMeasured -> "оценка по размеру буферов, телефон не сообщает точное время"
                 ms <= 40 -> "незаметно, подходит для разговора"
                 ms <= 100 -> "лёгкое эхо собственного голоса"
-                else -> "заметное отставание — так бывает по Bluetooth; по кабелю будет в разы меньше"
+                else -> "заметное отставание — так бывает по обычному Bluetooth"
             }
         } else {
             latency.text = "Задержка: —"
-            latencyHint.text = "появится после включения"
+            latencyHint.text = if (paused) "на паузе" else "появится после включения"
         }
         level.progress = (AmpState.level * 100).roundToInt()
         limiter.visibility = if (running && AmpState.limiting) View.VISIBLE else View.INVISIBLE
@@ -262,6 +367,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_AUTOSTART = "autostart"
         private const val REQUEST_PERMISSIONS = 1
     }
 }

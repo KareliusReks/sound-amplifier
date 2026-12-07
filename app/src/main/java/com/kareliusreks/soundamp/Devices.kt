@@ -68,6 +68,20 @@ object Devices {
         else -> false
     }
 
+    private fun btName(name: String) = if (name.isBlank()) "Bluetooth-наушники" else "Bluetooth $name"
+
+    /** Есть ли наушники, подключённые по LE Audio (а не по обычному Bluetooth). */
+    fun hasLeAudio(am: AudioManager): Boolean =
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == TYPE_BLE_HEADSET }
+
+    /** Есть ли обычная Bluetooth-гарнитура, которую можно переключить в режим звонка. */
+    fun hasCallChannel(am: AudioManager): Boolean =
+        if (Build.VERSION.SDK_INT >= 31) {
+            am.availableCommunicationDevices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        } else {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        }
+
     fun headphones(am: AudioManager): List<AudioDeviceInfo> =
         am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { isHeadphoneOutput(it.type) }
 
@@ -88,9 +102,9 @@ object Devices {
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-наушники"
             AudioDeviceInfo.TYPE_HEARING_AID -> "слуховой аппарат"
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-            TYPE_BLE_HEADSET -> if (name.isBlank()) "Bluetooth-наушники" else "Bluetooth $name"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> btName(name)
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> btName(name) + " (канал звонка)"
+            TYPE_BLE_HEADSET -> btName(name) + " (LE Audio)"
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "динамик телефона"
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "разговорный динамик"
             else -> if (name.isBlank()) "другое устройство" else name

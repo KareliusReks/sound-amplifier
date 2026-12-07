@@ -37,6 +37,14 @@
             android:text="Включить"
             android:textSize="20sp" />
 
+        <Button
+            android:id="@+id/pause"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Пауза"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/latency"
             android:layout_width="wrap_content"
@@ -98,6 +106,31 @@
             android:layout_width="match_parent"
             android:layout_height="48dp" />
 
+        <TextView
+            android:id="@+id/sourceHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/warning"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/linkInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+
+        <Switch
+            android:id="@+id/callChannel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="Быстрый Bluetooth: звук через канал звонка (задержка меньше, качество как в телефонном разговоре)"
+            android:textSize="16sp" />
+
         <LinearLayout style="@style/SliderHeader">
 
             <TextView
@@ -144,10 +177,18 @@
             style="@style/Slider" />
 
         <Switch
-            android:id="@+id/rumble"
+            android:id="@+id/autoGain"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
+            android:minHeight="48dp"
+            android:text="Подтягивать тихие звуки (автоусиление)"
+            android:textSize="16sp" />
+
+        <Switch
+            android:id="@+id/rumble"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="Срезать низкий гул (ветер, транспорт)"
             android:textSize="16sp" />
@@ -160,11 +201,27 @@
             android:text="Шумоподавление телефона (может добавить задержку)"
             android:textSize="16sp" />
 
+        <Button
+            android:id="@+id/addTile"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="20dp"
+            android:text="Добавить значок в шторку"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tileHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Значок в шторке включает и выключает усилитель одним нажатием, не открывая приложение."
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="Начинайте с малого усиления и прибавляйте постепенно: слишком громкий звук вредит слуху. Громкость наушников регулируется кнопками телефона как обычно.\n\nМеньше всего задержка с проводными наушниками. По Bluetooth звук отстаёт заметно — это ограничение самой беспроводной связи."
+            android:text="Начинайте с малого усиления и прибавляйте постепенно: слишком громкий звук вредит слуху. Громкость наушников регулируется кнопками телефона как обычно.\n\nМеньше всего задержка с проводными наушниками (в том числе через переходник USB-C → 3,5 мм). По обычному Bluetooth звук отстаёт заметно — это ограничение самой беспроводной связи; по LE Audio отставание намного меньше."
             android:textColor="?android:attr/textColorSecondary"
             android:textSize="14sp" />
     </LinearLayout>

@@ -65,6 +65,12 @@ class Processor(private val sampleRate: Int) {
     private val release = exp(-1.0 / (0.12 * sampleRate)).toFloat()
     private val smooth = 1f - exp(-1.0 / (0.03 * sampleRate)).toFloat()
 
+    // Автоусиление: следим за средней громкостью и подтягиваем тихое к обычному уровню речи.
+    private var agcEnv = 0f
+    private var agcGain = 1f
+    private val agcAttack = 1f - exp(-1.0 / (0.010 * sampleRate)).toFloat()
+    private val agcRelease = 1f - exp(-1.0 / (1.2 * sampleRate)).toFloat()
+
     var peak = 0f
         private set
     var limited = false
@@ -79,6 +85,7 @@ class Processor(private val sampleRate: Int) {
             shelfDb = clarity
         }
         val useRumble = AmpState.cutRumble
+        val useAgc = AmpState.autoGain
         val bal = AmpState.balance
         val gl = if (bal > 0f) 1f - bal else 1f
         val gr = if (bal < 0f) 1f + bal else 1f
@@ -89,8 +96,17 @@ class Processor(private val sampleRate: Int) {
             var x = input[i] / 32768f
             if (useRumble) x = rumble.process(x)
             if (useShelf) x = shelf.process(x)
+            var auto = 1f
+            if (useAgc) {
+                val a = abs(x)
+                agcEnv += (a - agcEnv) * (if (a > agcEnv) agcAttack else agcRelease)
+                auto = (AGC_TARGET / (if (agcEnv > 1e-5f) agcEnv else 1e-5f)).coerceIn(1f, AGC_MAX)
+                // Совсем тихое (шипение микрофона в тишине) почти не поднимаем.
+                if (agcEnv < AGC_GATE) auto = 1f + (auto - 1f) * (agcEnv / AGC_GATE)
+            }
+            agcGain += (auto - agcGain) * smooth
             gain += (targetGain - gain) * smooth
-            x *= gain
+            x *= gain * agcGain
 
             val ax = abs(x)
             if (ax > blockPeak) blockPeak = ax
@@ -119,5 +135,8 @@ class Processor(private val sampleRate: Int) {
 
     companion object {
         const val THRESHOLD = 0.7f
+        private const val AGC_TARGET = 0.10f   // к этому уровню подтягивается тихий звук
+        private const val AGC_MAX = 8f         // не больше +18 дБ сверх ручного усиления
+        private const val AGC_GATE = 0.004f
     }
 }
